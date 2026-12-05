@@ -27,7 +27,7 @@ Ace Data Cloud is a developer-first AI infrastructure platform. We make it pract
 | --- | --- |
 | LLM Chat | Gemini, GLM, GPT / DALL·E / Sora, Claude, Grok, Kimi, MiMo |
 | Image Generation | Qwen Image, Seedream, NanoBanana, Flux |
-| Video Generation | Wan, Minimax, Maestro Video Studio, Seedance, Veo, Kling, Luma, Digital Human, Hailuo, HappyHorse Video |
+| Video Generation | Wan, Minimax, Maestro Video Studio, Seedance, Veo, Kling, Luma, Hailuo, HappyHorse Video |
 | Music & Audio | Fish voice, Suno, Producer, ACE Music |
 | Web Search | Google SERP, WebExtrator Web Render & Extract, Dreamina |
 
@@ -43,7 +43,6 @@ Our MCP (Model Context Protocol) servers let AI assistants use these APIs as pow
 | [AceMusicMCP](https://github.com/AceDataCloud/AceMusicMCP) | [![PyPI](https://img.shields.io/pypi/v/mcp-acemusic?style=flat-square)](https://pypi.org/project/mcp-acemusic/) | [acemusic.mcp.acedata.cloud/mcp](https://acemusic.mcp.acedata.cloud/mcp) | ACE Music AI Music Generation |
 | [AiChatMCP](https://github.com/AceDataCloud/AiChatMCP) | [![PyPI](https://img.shields.io/pypi/v/mcp-aichat?style=flat-square)](https://pypi.org/project/mcp-aichat/) | [aichat.mcp.acedata.cloud/mcp](https://aichat.mcp.acedata.cloud/mcp) | AI Dialogue |
 | [ClaudeMCP](https://github.com/AceDataCloud/ClaudeMCP) | [![PyPI](https://img.shields.io/pypi/v/mcp-claude?style=flat-square)](https://pypi.org/project/mcp-claude/) | — | Claude Messages, token counting and compatible chat with Ace Data Cloud |
-| [DigitalHumanMCP](https://github.com/AceDataCloud/DigitalHumanMCP) | [![PyPI](https://img.shields.io/pypi/v/mcp-digitalhuman?style=flat-square)](https://pypi.org/project/mcp-digitalhuman/) | — | MCP server for AceDataCloud Digital Human video, voice, and task APIs |
 | [DiscordBotMCP](https://github.com/AceDataCloud/DiscordBotMCP) | [![PyPI](https://img.shields.io/pypi/v/mcp-discord-bot?style=flat-square)](https://pypi.org/project/mcp-discord-bot/) | — | MCP server for Discord application bots and Discord Agent Proxy instances |
 | [DreaminaMCP](https://github.com/AceDataCloud/DreaminaMCP) | [![PyPI](https://img.shields.io/pypi/v/mcp-dreamina?style=flat-square)](https://pypi.org/project/mcp-dreamina/) | — | Dreamina portrait and audio video generation with Ace Data Cloud |
 | [FaceTransformMCP](https://github.com/AceDataCloud/FaceTransformMCP) | [![PyPI](https://img.shields.io/pypi/v/mcp-face-transform?style=flat-square)](https://pypi.org/project/mcp-face-transform/) | [face.mcp.acedata.cloud/mcp](https://face.mcp.acedata.cloud/mcp) | MCP server for the AceDataCloud Face Transform API (keypoints, beautify, age/gender, swap, cartoon, liveness) |
