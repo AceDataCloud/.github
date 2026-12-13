@@ -742,7 +742,7 @@ def discover_api_repos(workspace_root: Path) -> list[dict]:
 # Map Nexior CAPABILITY_ICONS keys (studio.acedata.cloud) to canonical service aliases.
 STUDIO_CAPABILITY_TO_ALIAS = {
     "chatgpt": "openai",
-    "openaiimage": "gpt-image-2-5",
+    "openaiimage": "gpt-image",
     "grok": "grok",
     "gemini": "gemini",
     "claude": "claude",
@@ -778,7 +778,7 @@ SKILL_TO_SERVICE_ALIAS = {
     "fish-audio": "fish",
     "flux-image": "flux",
     "google-search": "serp",
-    "gpt-image-2-5": "gpt-image-2-5",
+    "gpt-image": "gpt-image",
     "grok-video": "grok",
     "hailuo-video": "hailuo",
     "happyhorse-video": "happyhorse",
@@ -804,7 +804,7 @@ SKILL_CATEGORY_MAP = {
     "google-search": "Web & Data",
     "webextrator": "Web & Data",
     "short-url": "Web & Data",
-    "gpt-image-2-5": "Image Generation",
+    "gpt-image": "Image Generation",
     "flux-image": "Image Generation",
     "qwen-image": "Image Generation",
     "seedream-image": "Image Generation",
@@ -842,7 +842,7 @@ SKILL_CATEGORY_ORDER = [
 # Concise customer-facing overrides for Skills whose SKILL.md first sentence is
 # overly long or mentions internal routing/variant names.
 SKILL_DESCRIPTION_OVERRIDES = {
-    "gpt-image-2-5": "Generate and edit images with GPT Image 2.5 and 2.6.",
+    "gpt-image": "Generate and edit images with GPT Image 2.5 and 2.6.",
     "fish-audio": "Synthesize speech, browse saved voices, and clone authorized reference audio.",
     "suno-music": "Generate songs and lyrics, extend tracks, create covers, and separate vocal stems.",
 }
@@ -861,6 +861,7 @@ EXCLUDE_SKILLS = {
     "cos-upload",
     "content-fanout",
     "gpt-image-2",
+    "gpt-image-2-5",
     "apple-notes",
     "onepage-pdf",
     "turnstile",
@@ -1047,7 +1048,7 @@ def resolve_service_icon(alias: str, icons: dict[str, str]) -> str:
         "face": ["face-change"],
         "face-change": ["face"],
         "adc": ["acedatacloud"],
-        "gpt-image-2-5": ["openai"],
+        "gpt-image": ["openai"],
     }
     if key in SKILL_TO_SERVICE_ALIAS:
         mapped = SKILL_TO_SERVICE_ALIAS[key]
