@@ -95,14 +95,43 @@ SKIP_ALIASES = {
     "sora",
     "deepseek",
     "digitalhuman",
+    "face",
+    "face-change",
+    "webextrator",
+    "dreamina",
+    "hailuo",
+    "maestro",
+    "hcaptcha",
+    "recaptcha",
+    "turnstile",
+    "image2text",
+    "identity",
 }
 SKIP_CATEGORIES = {"CAPTCHA", "Proxy", "Identity"}
 SKIP_TYPES = {"Dataset", "Deployment", "Proxy", "Introduction", "Agent"}
 SKIP_TAGS = {"captcha", "proxy", "identity"}
 
-# Aliases that must never surface on the public org profile (retired, withdrawn,
-# or intentionally excluded services). Filtered in the discover_* helpers.
-EXCLUDE_ALIASES = {"midjourney", "sora", "deepseek", "digitalhuman"}
+# Aliases excluded from the public org profile (retired, withdrawn, or not featured).
+# Filtered in all discover_* helpers so scheduled refreshes never re-add them.
+EXCLUDE_ALIASES = {
+    "midjourney",
+    "sora",
+    "deepseek",
+    "digitalhuman",
+    "face",
+    "face-change",
+    "webextrator",
+    "dreamina",
+    "hailuo",
+    "maestro",
+    "shorturl",
+    "localization",
+    "hcaptcha",
+    "recaptcha",
+    "turnstile",
+    "image2text",
+    "identity",
+}
 
 # Map tag values to canonical category names
 TAG_TO_CATEGORY = {
@@ -821,9 +850,23 @@ SKILL_CATEGORY_ORDER = [
     "Account & Platform",
 ]
 
+# Concise customer-facing overrides for Skills whose SKILL.md first sentence is
+# overly long or mentions internal routing/variant names.
+SKILL_DESCRIPTION_OVERRIDES = {
+    "gpt-image-2-5": "Generate and edit images with GPT Image 2.5 and 2.6.",
+    "fish-audio": "Synthesize speech, browse saved voices, and clone authorized reference audio.",
+    "suno-music": "Generate songs and lyrics, extend tracks, create covers, and separate vocal stems.",
+}
+
 EXCLUDE_SKILLS = {
     "sora-video",
     "midjourney-image",
+    "face-transform",
+    "webextrator",
+    "dreamina-video",
+    "hailuo-video",
+    "maestro-video",
+    "short-url",
     "ace-recharge-card",
     "capability-spotlight-video",
     "cos-upload",
@@ -887,9 +930,9 @@ API_CATEGORY_ORDER = [
 DEVELOPER_ADVANTAGES = [
     ("Unified Access", "One API key for multiple AI providers and model families"),
     ("OpenAI-Compatible Gateway", "Drop-in `/v1/chat/completions` and `/v1/responses` integration"),
-    ("Multimodal Coverage", "Production-ready APIs for chat, image, video, music, 3D, search, and web extraction"),
+    ("Multimodal Coverage", "Production-ready APIs for chat, image, video, music, 3D, and search"),
     ("Global Onboarding", "Multilingual documentation and quickstart guides for global developers"),
-    ("Agent & MCP Ecosystem", "Hosted HTTPS MCP servers, CLI tools, and Agent Skills for Claude, Copilot, Codex, Cursor, and VS Code"),
+    ("Agent & MCP Ecosystem", "Hosted HTTPS MCP servers and Agent Skills for Claude, Copilot, Codex, Cursor, and VS Code"),
     ("Unified Operations", "Billing, usage tracking, API key scopes, and analytics in one developer platform"),
 ]
 
@@ -1083,7 +1126,10 @@ def _parse_skill_frontmatter(skill_md: Path) -> dict[str, object]:
         first_sentence = sentences[1].strip()
     first_sentence = first_sentence.replace("|", "/")
     if len(first_sentence) > 115:
-        first_sentence = first_sentence[:112].rstrip(" ,;:-") + "..."
+        clipped = first_sentence[:112]
+        if " " in clipped:
+            clipped = clipped.rsplit(" ", 1)[0]
+        first_sentence = clipped.rstrip(" ,;:-") + "..."
 
     return {
         "name": name,
@@ -1128,7 +1174,9 @@ def discover_agent_skills(workspace_root: Path) -> tuple[list[dict], int]:
                 "name": str(meta.get("name") or slug),
                 "alias": SKILL_TO_SERVICE_ALIAS.get(slug, slug),
                 "category": category,
-                "description": str(meta.get("description") or ""),
+                "description": SKILL_DESCRIPTION_OVERRIDES.get(
+                    slug, str(meta.get("description") or "")
+                ),
                 "url": f"https://github.com/AceDataCloud/Skills/tree/main/skills/{slug}",
             }
         )
@@ -1422,7 +1470,7 @@ def render_readme(
     lines = [
         "# Ace Data Cloud",
         "",
-        "![Ace Data Cloud](https://cdn.acedata.cloud/logo.png/thumb_450x_)",
+        "<img src=\"https://cdn.acedata.cloud/logo.png/thumb_450x_\" width=\"280\" alt=\"Ace Data Cloud\" />",
         "",
         "[![Platform](https://img.shields.io/badge/platform-blue?style=flat-square)](https://platform.acedata.cloud) [![API Docs](https://img.shields.io/badge/API%20Docs-green?style=flat-square)](https://docs.acedata.cloud) [![Nexior App](https://img.shields.io/badge/Nexior%20App-orange?style=flat-square)](https://studio.acedata.cloud) [![Status](https://img.shields.io/badge/Status-brightgreen?style=flat-square)](https://status.acedata.cloud)",
         "",
@@ -1434,7 +1482,7 @@ def render_readme(
         "",
         "## What We Do",
         "",
-        "Ace Data Cloud is a developer-first AI infrastructure platform. We make it practical to integrate leading AI APIs, hosted MCP servers, CLI tools, and Agent Skills without juggling separate vendors, fragmented billing, or per-service auth.",
+        "Ace Data Cloud is a developer-first AI infrastructure platform. We make it practical to integrate leading AI APIs, hosted MCP servers, and Agent Skills without juggling separate vendors, fragmented billing, or per-service auth.",
         "",
         "## Why Developers Use Ace Data Cloud",
         "",
@@ -1556,34 +1604,6 @@ def render_readme(
                 ]
             )
 
-    # CLI Tools table
-    effective_cli_tools = cli_tools or []
-    if effective_cli_tools:
-        lines.extend(
-            [
-                "",
-                "## CLI Tools",
-                "",
-                "Generate images, videos, and music directly from your terminal.",
-                "",
-                "| Tool | PyPI | Description |",
-                "| --- | --- | --- |",
-            ]
-        )
-        for tool in effective_cli_tools:
-            package_name = tool["package_name"]
-            icon_url = resolve_service_icon(
-                tool.get("alias") or tool["dir_name"].removesuffix("Cli").lower(),
-                icons,
-            )
-            tool_link = f"[{tool['dir_name']}](https://github.com/AceDataCloud/{tool['dir_name']})"
-            tool_cell = format_brand_cell(tool_link, icon_url)
-            lines.append(
-                f"| {tool_cell} | "
-                f"[![PyPI](https://img.shields.io/pypi/v/{package_name}?style=flat-square)](https://pypi.org/project/{package_name}/) | "
-                f"{tool['description']} |"
-            )
-
     # API Documentation table (one API repo per row with brand logo)
     lines.extend(
         [
@@ -1687,7 +1707,7 @@ STRUCTURE (keep this exact order):
 
 1. **Header**:
     - `# Ace Data Cloud`
-    - `![Ace Data Cloud](https://cdn.acedata.cloud/logo.png/thumb_450x_)`
+    - `<img src="https://cdn.acedata.cloud/logo.png/thumb_450x_" width="280" alt="Ace Data Cloud" />`
     - Badge links for Platform, API Docs, Nexior App, Status using shields.io `style=flat-square`
     - One bold line: `Unified AI API Platform for Developers, AI Agents, and MCP Tools.`
     - One short paragraph about shipping chat, image, video, music, search, and automation workflows globally through one API key, one billing system, and one developer platform.

@@ -291,9 +291,39 @@ class DiscoveryAndRenderingTest(unittest.TestCase):
                 d.mkdir(parents=True)
                 (d / "SKILL.md").write_text(body)
 
+            (skills / "gpt-image-2-5").mkdir(parents=True)
+            (skills / "gpt-image-2-5" / "SKILL.md").write_text(
+                "---\nname: gpt-image-2-5\n"
+                "description: Generate images using Flare or Sunburst including reverse variants.\n---\n"
+            )
+            (skills / "fish-audio").mkdir(parents=True)
+            (skills / "fish-audio" / "SKILL.md").write_text(
+                "---\nname: fish-audio\n"
+                "description: Very long description that would otherwise be cut in the middle of a word from upstream.\n---\n"
+            )
+            (skills / "flux-image").mkdir(parents=True)
+            (skills / "flux-image" / "SKILL.md").write_text(
+                "---\nname: flux-image\n"
+                "description: " + ("word " * 30).strip() + ".\n---\n"
+            )
+
             discovered, extra = generate.discover_agent_skills(ws)
-            self.assertEqual([item["slug"] for item in discovered], ["suno-music"])
-            self.assertEqual(discovered[0]["description"], "Generate songs and lyrics.")
+            by_slug = {item["slug"]: item["description"] for item in discovered}
+            self.assertEqual(
+                set(by_slug.keys()),
+                {"gpt-image-2-5", "flux-image", "fish-audio", "suno-music"},
+            )
+            self.assertEqual(
+                by_slug["gpt-image-2-5"],
+                "Generate and edit images with GPT Image 2.5 and 2.6.",
+            )
+            self.assertNotIn("Flare", by_slug["gpt-image-2-5"])
+            self.assertNotIn("Sunburst", by_slug["gpt-image-2-5"])
+            self.assertNotIn("reverse", by_slug["gpt-image-2-5"].lower())
+            self.assertNotIn("...", by_slug["fish-audio"])
+            self.assertNotIn("...", by_slug["suno-music"])
+            # Fallback truncation for long descriptions must never split a word
+            self.assertTrue(by_slug["flux-image"].endswith("word..."))
             self.assertEqual(extra, 1)
 
     def test_discover_mcp_servers_keeps_only_active_hosted_servers(self) -> None:
@@ -419,21 +449,45 @@ class DiscoveryAndRenderingTest(unittest.TestCase):
         self.assertIn("Nexior", workflow)
 
         for forbidden in (
+            "## CLI Tools",
             "ClaudeMCP",
             "DiscordBotMCP",
             "DreaminaMCP",
+            "FaceTransformMCP",
+            "HailuoMCP",
             "HCaptchaMCP",
             "Image2TextMCP",
             "LocalizationMCP",
+            "MaestroMCP",
             "RecaptchaMCP",
+            "ShortURLMCP",
             "TurnstileMCP",
+            "WebExtratorMCP",
             "SoraMCP",
             "SoraCli",
             "SoraAPI",
             "DigitalHumanAPI",
             "DeepSeekAPI",
+            "FaceAPI",
+            "DreaminaAPI",
+            "HailuoAPI",
+            "MaestroAPI",
+            "ShortURLAPI",
+            "WebExtratorAPI",
+            "HCaptchaAPI",
+            "IdentityAPI",
+            "Image2TextAPI",
+            "LocalizationAPI",
+            "ReCaptchaAPI",
+            "TurnstileAPI",
             "sora-video",
             "midjourney-image",
+            "face-transform",
+            "dreamina-video",
+            "hailuo-video",
+            "maestro-video",
+            "short-url",
+            "webextrator",
             "| — |",
             "dify.acedata.cloud",
             "hub.acedata.cloud",
@@ -443,41 +497,50 @@ class DiscoveryAndRenderingTest(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, profile)
 
-        # Header logo preserved; tables present for Advantages, Services, MCP, Skills, CLI, API, Live Services
-        self.assertIn("![Ace Data Cloud](https://cdn.acedata.cloud/logo.png/thumb_450x_)", profile)
+        # Compact header logo (280px) and 6 Markdown tables (no CLI Tools section)
+        self.assertIn(
+            '<img src="https://cdn.acedata.cloud/logo.png/thumb_450x_" width="280" alt="Ace Data Cloud" />',
+            profile,
+        )
         for header in (
             "| Advantage | Details |",
             "| Service | Category | Platform | API Docs |",
             "| Server | PyPI | URL | Description |",
             "| Skill | Category | Description |",
-            "| Tool | PyPI | Description |",
             "| API | Category | Repository |",
             "| Service | Description | Link |",
         ):
             self.assertIn(header, profile)
 
-        # Verify exact row counts and 100% verified brand icon coverage across all 5 service tables
+        # Verify exact row counts and 100% verified brand icon coverage across all 4 service tables
         def section_rows(heading: str, next_heading: str) -> list[str]:
             block = profile.split(f"## {heading}", 1)[1].split(f"## {next_heading}", 1)[0]
             return [
                 ln
                 for ln in block.splitlines()
-                if ln.startswith("| <img src=\"https://")
+                if ln.startswith('| <img src="https://')
             ]
 
-        self.assertEqual(len(section_rows("Services", "MCP Servers")), 28)
+        self.assertEqual(len(section_rows("Services", "MCP Servers")), 24)
         mcp_rows = section_rows("MCP Servers", "Agent Skills")
-        self.assertEqual(len(mcp_rows), 27)
+        self.assertEqual(len(mcp_rows), 22)
         for row in mcp_rows:
             self.assertIn(".acedata.cloud/mcp)", row)
-        self.assertEqual(len(section_rows("Agent Skills", "CLI Tools")), 27)
-        self.assertEqual(len(section_rows("CLI Tools", "API Documentation")), 20)
-        self.assertEqual(len(section_rows("API Documentation", "Live Services")), 37)
+        self.assertEqual(len(section_rows("Agent Skills", "API Documentation")), 21)
+        self.assertEqual(len(section_rows("API Documentation", "Live Services")), 25)
 
         # Distinguish API, MCP clients, and hosted MCPs clearly
         self.assertIn("[Claude](https://platform.acedata.cloud/services/claude?utm_source=github)", profile)
         self.assertIn("[AceDataCloud/ClaudeAPI](https://github.com/AceDataCloud/ClaudeAPI)", profile)
         self.assertIn("Claude, Copilot, Codex, Cursor, and VS Code", profile)
+
+        # Agent Skills copy must remain customer-facing with no routing jargon or truncated words
+        skills_block = profile.split("## Agent Skills", 1)[1].split("## API Documentation", 1)[0]
+        for leaked in ("Flare", "Sunburst", "reverse", "fro...", "tra...", "..."):
+            self.assertNotIn(leaked, skills_block)
+        self.assertIn("Generate and edit images with GPT Image 2.5 and 2.6.", skills_block)
+        self.assertIn("Synthesize speech, browse saved voices, and clone authorized reference audio.", skills_block)
+        self.assertIn("Generate songs and lyrics, extend tracks, create covers, and separate vocal stems.", skills_block)
 
         for forbidden_prompt in ("hub.acedata.cloud", "dify.acedata.cloud", "discord.gg/aedatacloud", "DALL·E / Sora"):
             self.assertNotIn(forbidden_prompt, generate.SYSTEM_PROMPT)
