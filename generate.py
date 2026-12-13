@@ -319,6 +319,7 @@ def discover_mcp_servers(workspace_root: Path) -> list[dict]:
             github_repo = repo_names.get(subdir.name, subdir.name)
             servers.append(
                 {
+                    "alias": subdir.name,
                     "dir_name": github_repo,
                     "package_name": pkg_name,
                     "description": desc,
@@ -398,6 +399,7 @@ def discover_cli_tools(workspace_root: Path) -> list[dict]:
         github_repo = repo_names.get(subdir.name, subdir.name)
         tools.append(
             {
+                "alias": subdir.name,
                 "dir_name": github_repo,
                 "package_name": pkg_name,
                 "description": desc,
@@ -710,6 +712,7 @@ def discover_api_repos(workspace_root: Path) -> list[dict]:
         label = split_camel_case(github_repo)
         repos.append(
             {
+                "alias": subdir.name,
                 "dir_name": github_repo,
                 "label": label,
                 "url": f"https://github.com/AceDataCloud/{github_repo}",
@@ -717,6 +720,424 @@ def discover_api_repos(workspace_root: Path) -> list[dict]:
         )
     return repos
 
+
+# Map Nexior CAPABILITY_ICONS keys (studio.acedata.cloud) to canonical service aliases.
+STUDIO_CAPABILITY_TO_ALIAS = {
+    "chatgpt": "openai",
+    "openaiimage": "gpt-image-2-5",
+    "grok": "grok",
+    "gemini": "gemini",
+    "claude": "claude",
+    "glm": "glm",
+    "kimi": "kimi",
+    "mimo": "mimo",
+    "suno": "suno",
+    "luma": "luma",
+    "kling": "kling",
+    "veo": "veo",
+    "flux": "flux",
+    "hailuo": "hailuo",
+    "minimax": "minimax",
+    "nanobanana": "nano-banana",
+    "seedream": "seedream",
+    "qwenimage": "qwen-image",
+    "seedance": "seedance",
+    "maestro": "maestro",
+    "wan": "wan",
+    "producer": "producer",
+    "acemusic": "acemusic",
+    "serp": "serp",
+    "fish": "fish",
+    "webextrator": "webextrator",
+}
+
+SKILL_TO_SERVICE_ALIAS = {
+    "ace-music": "acemusic",
+    "acedatacloud": "acedatacloud",
+    "ai-chat": "aichat",
+    "dreamina-video": "dreamina",
+    "face-transform": "face",
+    "fish-audio": "fish",
+    "flux-image": "flux",
+    "google-search": "serp",
+    "gpt-image-2-5": "gpt-image-2-5",
+    "grok-video": "grok",
+    "hailuo-video": "hailuo",
+    "happyhorse-video": "happyhorse",
+    "kling-video": "kling",
+    "luma-video": "luma",
+    "maestro-video": "maestro",
+    "minimax-video": "minimax",
+    "nano-banana-image": "nano-banana",
+    "producer-music": "producer",
+    "qwen-image": "qwen-image",
+    "seedance-video": "seedance",
+    "seedream-image": "seedream",
+    "short-url": "shorturl",
+    "suno-music": "suno",
+    "tripo-3d": "tripo",
+    "veo-video": "veo",
+    "wan-video": "wan",
+    "webextrator": "webextrator",
+}
+
+SKILL_CATEGORY_MAP = {
+    "ai-chat": "LLM Chat",
+    "google-search": "Web & Data",
+    "webextrator": "Web & Data",
+    "short-url": "Web & Data",
+    "gpt-image-2-5": "Image Generation",
+    "flux-image": "Image Generation",
+    "qwen-image": "Image Generation",
+    "seedream-image": "Image Generation",
+    "nano-banana-image": "Image Generation",
+    "face-transform": "Image Generation",
+    "luma-video": "Video Generation",
+    "veo-video": "Video Generation",
+    "kling-video": "Video Generation",
+    "hailuo-video": "Video Generation",
+    "minimax-video": "Video Generation",
+    "grok-video": "Video Generation",
+    "happyhorse-video": "Video Generation",
+    "seedance-video": "Video Generation",
+    "maestro-video": "Video Generation",
+    "dreamina-video": "Video Generation",
+    "wan-video": "Video Generation",
+    "ace-music": "Music & Audio",
+    "suno-music": "Music & Audio",
+    "producer-music": "Music & Audio",
+    "fish-audio": "Music & Audio",
+    "tripo-3d": "3D Generation",
+    "acedatacloud": "Account & Platform",
+}
+
+SKILL_CATEGORY_ORDER = [
+    "LLM Chat",
+    "Image Generation",
+    "Video Generation",
+    "Music & Audio",
+    "3D Generation",
+    "Web & Data",
+    "Account & Platform",
+]
+
+EXCLUDE_SKILLS = {
+    "sora-video",
+    "midjourney-image",
+    "ace-recharge-card",
+    "capability-spotlight-video",
+    "cos-upload",
+    "content-fanout",
+    "gpt-image-2",
+    "apple-notes",
+    "onepage-pdf",
+    "turnstile",
+}
+
+API_ALIAS_CATEGORY = {
+    "aichat": "LLM Chat",
+    "claude": "LLM Chat",
+    "gemini": "LLM Chat",
+    "glm": "LLM Chat",
+    "grok": "LLM Chat",
+    "kimi": "LLM Chat",
+    "mimo": "LLM Chat",
+    "openai": "LLM Chat",
+    "face": "Image Generation",
+    "flux": "Image Generation",
+    "nanobanana": "Image Generation",
+    "qwen-image": "Image Generation",
+    "seedream": "Image Generation",
+    "dreamina": "Video Generation",
+    "hailuo": "Video Generation",
+    "happyhorse": "Video Generation",
+    "kling": "Video Generation",
+    "luma": "Video Generation",
+    "maestro": "Video Generation",
+    "minimax": "Video Generation",
+    "seedance": "Video Generation",
+    "veo": "Video Generation",
+    "wan": "Video Generation",
+    "acemusic": "Music & Audio",
+    "fish": "Music & Audio",
+    "producer": "Music & Audio",
+    "suno": "Music & Audio",
+    "tripo": "3D Generation",
+    "serp": "Web & Data",
+    "shorturl": "Web & Data",
+    "webextrator": "Web & Data",
+    "localization": "Web & Data",
+    "identity": "Verification & Utility",
+    "hcaptcha": "Verification & Utility",
+    "image2text": "Verification & Utility",
+    "recaptcha": "Verification & Utility",
+    "turnstile": "Verification & Utility",
+}
+
+API_CATEGORY_ORDER = [
+    "LLM Chat",
+    "Image Generation",
+    "Video Generation",
+    "Music & Audio",
+    "3D Generation",
+    "Web & Data",
+    "Verification & Utility",
+]
+
+DEVELOPER_ADVANTAGES = [
+    ("Unified Access", "One API key for multiple AI providers and model families"),
+    ("OpenAI-Compatible Gateway", "Drop-in `/v1/chat/completions` and `/v1/responses` integration"),
+    ("Multimodal Coverage", "Production-ready APIs for chat, image, video, music, 3D, search, and web extraction"),
+    ("Global Onboarding", "Multilingual documentation and quickstart guides for global developers"),
+    ("Agent & MCP Ecosystem", "Hosted HTTPS MCP servers, CLI tools, and Agent Skills for Claude, Copilot, Codex, Cursor, and VS Code"),
+    ("Unified Operations", "Billing, usage tracking, API key scopes, and analytics in one developer platform"),
+]
+
+
+def _load_nexior_brand_icons(workspace_root: Path) -> dict[str, str]:
+    """Read official Studio service brand logos from Nexior/src/constants/."""
+    const_dir = workspace_root / "Nexior" / "src" / "constants"
+    if not const_dir.is_dir():
+        return {}
+    const_values: dict[str, str] = {}
+    for ts_file in sorted(const_dir.glob("*.ts")):
+        try:
+            text = ts_file.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        for match in re.finditer(
+            r"""export\s+const\s+([A-Z0-9_]+)\s*=\s*['"](https://[^'"]+)['"]""",
+            text,
+        ):
+            const_values[match.group(1)] = match.group(2)
+
+    cap_path = const_dir / "capabilities.ts"
+    studio_raw: dict[str, str] = {}
+    if cap_path.exists():
+        cap_text = cap_path.read_text(encoding="utf-8")
+        block_match = re.search(
+            r"export\s+const\s+CAPABILITY_ICONS[^=]*=\s*\{(.*?)\};",
+            cap_text,
+            re.S,
+        )
+        if block_match:
+            for line in block_match.group(1).splitlines():
+                entry = re.match(r"\s*([a-zA-Z0-9_]+)\s*:\s*([A-Z0-9_]+)", line)
+                if entry and entry.group(2) in const_values:
+                    studio_raw[entry.group(1)] = const_values[entry.group(2)]
+    if "CHAT_MODEL_ICON_GLM" in const_values:
+        studio_raw["glm"] = const_values["CHAT_MODEL_ICON_GLM"]
+
+    icons: dict[str, str] = {}
+    for cap_key, alias in STUDIO_CAPABILITY_TO_ALIAS.items():
+        if cap_key in studio_raw:
+            icons[alias] = studio_raw[cap_key]
+    return icons
+
+
+def _fetch_platform_service_icons() -> dict[str, str]:
+    """Fetch official service icon_url values from the public Ace Data Cloud catalog API."""
+    icons: dict[str, str] = {}
+    headers = {
+        "User-Agent": "AceDataCloud-Profile-Generator",
+        "Accept": "application/json",
+    }
+    for offset in (0, 100, 200):
+        url = f"https://platform.acedata.cloud/api/v1/services/?limit=100&offset={offset}"
+        try:
+            req = urllib.request.Request(url, headers=headers, method="GET")
+            with urllib.request.urlopen(req, timeout=15, context=SSL_CONTEXT) as resp:
+                data = json.loads(resp.read())
+        except Exception as exc:
+            print(
+                f"  Warning: Platform service icon fetch failed at offset {offset}: {exc}",
+                file=sys.stderr,
+            )
+            break
+        items = data.get("items") or []
+        for item in items:
+            alias = (item.get("alias") or "").strip().lower()
+            icon_url = (item.get("icon_url") or "").strip()
+            if alias and icon_url.startswith("https://"):
+                icons[alias] = icon_url
+        if len(items) < 100:
+            break
+    return icons
+
+
+def _load_mcp_catalog_icons(workspace_root: Path) -> dict[str, str]:
+    """Read verified icon URLs from MCPs/scripts/mcp_catalog.json as a supplement."""
+    mcps_dir = workspace_root / "MCPs"
+    if not mcps_dir.is_dir():
+        return {}
+    catalog = _load_mcp_catalog(mcps_dir)
+    icons: dict[str, str] = {}
+    for key, entry in catalog.items():
+        if not isinstance(entry, dict):
+            continue
+        icon_url = ((entry.get("registry") or {}).get("icon") or {}).get("src") or ""
+        if not icon_url and isinstance(entry.get("runtime_icon"), dict):
+            icon_url = entry["runtime_icon"].get("src") or ""
+        if isinstance(icon_url, str) and icon_url.startswith("https://"):
+            icons[key.lower()] = icon_url
+    return icons
+
+
+def load_service_icons(
+    workspace_root: Path,
+    fetch_remote_api: bool = True,
+) -> dict[str, str]:
+    """Load verified per-service brand logo URLs.
+
+    Priority:
+      1. Nexior/src/constants/ (Studio CAPABILITY_ICONS & chat brand logos)
+      2. Public Platform services catalog API (icon_url)
+      3. MCPs/scripts/mcp_catalog.json (registry/runtime icons)
+    """
+    icons: dict[str, str] = {}
+    icons.update(_load_mcp_catalog_icons(workspace_root))
+    if fetch_remote_api:
+        icons.update(_fetch_platform_service_icons())
+    # Studio (Nexior) icons take highest precedence for shared services.
+    icons.update(_load_nexior_brand_icons(workspace_root))
+    return icons
+
+
+def resolve_service_icon(alias: str, icons: dict[str, str]) -> str:
+    """Resolve a canonical brand icon URL for a service/MCP/CLI/API/Skill alias."""
+    key = (alias or "").strip().lower()
+    if not key or not icons:
+        return ""
+    candidates = [key]
+    aliases_map = {
+        "nanobanana": ["nano-banana"],
+        "nano-banana": ["nanobanana"],
+        "face": ["face-change"],
+        "face-change": ["face"],
+        "adc": ["acedatacloud"],
+        "gpt-image-2-5": ["openai"],
+    }
+    if key in SKILL_TO_SERVICE_ALIAS:
+        mapped = SKILL_TO_SERVICE_ALIAS[key]
+        if mapped not in candidates:
+            candidates.append(mapped)
+    for extra in list(candidates):
+        for alt in aliases_map.get(extra, []):
+            if alt not in candidates:
+                candidates.append(alt)
+    for cand in candidates:
+        if cand in icons:
+            return icons[cand]
+    return ""
+
+
+def format_brand_cell(label: str, icon_url: str) -> str:
+    """Render a uniform 18x18 brand logo immediately left of a service title/link."""
+    if not icon_url:
+        return label
+    return f'<img src="{icon_url}" width="18" height="18" align="absmiddle" alt="" /> {label}'
+
+
+def _parse_skill_frontmatter(skill_md: Path) -> dict[str, object]:
+    """Parse name, description, and whether connections: is declared in SKILL.md."""
+    try:
+        text = skill_md.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    match = re.match(r"^---\s*\n(.*?)\n---", text, re.S)
+    if not match:
+        return {}
+    fm = match.group(1)
+    name_match = re.search(r"^name:\s*(.+)$", fm, re.M)
+    name = (
+        name_match.group(1).strip().strip("\"'")
+        if name_match
+        else skill_md.parent.name
+    )
+    has_connections = bool(re.search(r"^connections:", fm, re.M))
+
+    desc = ""
+    desc_match = re.search(r"^description:\s*(.*)$", fm, re.M)
+    if desc_match:
+        val = desc_match.group(1).strip()
+        if val in ("|", ">", "|-", ">-"):
+            buf: list[str] = []
+            for line in fm[desc_match.end() :].splitlines():
+                if not line:
+                    continue
+                if line.startswith("  ") or line.startswith("\t"):
+                    buf.append(line.strip())
+                else:
+                    break
+            desc = " ".join(buf)
+        else:
+            desc = val.strip("\"'")
+
+    # Keep a crisp action sentence for scannable table cells.
+    sentences = re.split(r"(?<=[.!?])\s+", desc, maxsplit=2) if desc else []
+    first_sentence = sentences[0].strip() if sentences else ""
+    if (
+        len(sentences) > 1
+        and first_sentence.lower().endswith("by ace data cloud.")
+    ):
+        first_sentence = sentences[1].strip()
+    first_sentence = first_sentence.replace("|", "/")
+    if len(first_sentence) > 115:
+        first_sentence = first_sentence[:112].rstrip(" ,;:-") + "..."
+
+    return {
+        "name": name,
+        "description": first_sentence,
+        "has_connections": has_connections,
+    }
+
+
+def discover_agent_skills(workspace_root: Path) -> tuple[list[dict], int]:
+    """Discover published AceDataCloud Agent Skills from Skills/skills/*/SKILL.md.
+
+    Returns (service_skills, extra_skills_count) where service_skills are the core
+    public AceDataCloud AI/API service skills and extra_skills_count counts additional
+    connector/publishing/utility skills available in AceDataCloud/Skills.
+    """
+    skills_dir = workspace_root / "Skills" / "skills"
+    if not skills_dir.is_dir():
+        return [], 0
+
+    service_skills: list[dict] = []
+    extra_count = 0
+    for subdir in sorted(skills_dir.iterdir()):
+        skill_md = subdir / "SKILL.md"
+        if not subdir.is_dir() or not skill_md.exists():
+            continue
+        meta = _parse_skill_frontmatter(skill_md)
+        if not meta:
+            continue
+        slug = subdir.name
+        if slug in EXCLUDE_SKILLS:
+            continue
+        if meta.get("has_connections") and slug != "acedatacloud":
+            extra_count += 1
+            continue
+        category = SKILL_CATEGORY_MAP.get(slug)
+        if not category:
+            extra_count += 1
+            continue
+        service_skills.append(
+            {
+                "slug": slug,
+                "name": str(meta.get("name") or slug),
+                "alias": SKILL_TO_SERVICE_ALIAS.get(slug, slug),
+                "category": category,
+                "description": str(meta.get("description") or ""),
+                "url": f"https://github.com/AceDataCloud/Skills/tree/main/skills/{slug}",
+            }
+        )
+
+    order_index = {cat: idx for idx, cat in enumerate(SKILL_CATEGORY_ORDER)}
+    service_skills.sort(
+        key=lambda item: (order_index.get(item["category"], 99), item["slug"])
+    )
+    return service_skills, extra_count
 
 def call_llm(system_prompt: str, user_prompt: str, api_key: str) -> str:
     """Call the OpenAI-compatible API at api.acedata.cloud."""
@@ -983,8 +1404,21 @@ def render_readme(
     mcp_servers: list[dict],
     cli_tools: list[dict] | None = None,
     api_repos: list[dict] | None = None,
+    agent_skills: list[dict] | None = None,
+    extra_skills_count: int = 0,
+    service_icons: dict[str, str] | None = None,
 ) -> str:
     """Render the organization profile README deterministically."""
+    icons = service_icons or {}
+    effective_api_repos = api_repos or []
+    api_by_alias: dict[str, dict] = {}
+    for api_repo in effective_api_repos:
+        alias_key = (api_repo.get("alias") or "").lower()
+        if alias_key:
+            api_by_alias[alias_key] = api_repo
+            if alias_key == "nanobanana":
+                api_by_alias["nano-banana"] = api_repo
+
     lines = [
         "# Ace Data Cloud",
         "",
@@ -1000,23 +1434,57 @@ def render_readme(
         "",
         "## What We Do",
         "",
-        "Ace Data Cloud is a developer-first AI infrastructure platform. We make it practical to integrate leading AI APIs, MCP servers, and open workflows without juggling separate vendors, fragmented billing, or per-service auth.",
+        "Ace Data Cloud is a developer-first AI infrastructure platform. We make it practical to integrate leading AI APIs, hosted MCP servers, CLI tools, and Agent Skills without juggling separate vendors, fragmented billing, or per-service auth.",
         "",
         "## Why Developers Use Ace Data Cloud",
         "",
-        "- One API key for multiple AI providers and model families",
-        "- OpenAI-compatible API gateway for fast integration",
-        "- Production-ready APIs for image generation, video generation, music generation, chat, search, and automation",
-        "- Multilingual documentation and global-ready developer onboarding",
-        "- MCP servers for Copilot, Claude, Cursor, VS Code, and other AI assistants",
-        "- Billing, usage tracking, and developer tooling in one place",
-        "",
-        "| Category | Services |",
+        "| Advantage | Details |",
         "| --- | --- |",
     ]
 
-    for category, service_names in build_service_rows(services):
-        lines.append(f"| {category} | {service_names} |")
+    for advantage, details in DEVELOPER_ADVANTAGES:
+        lines.append(f"| **{advantage}** | {details} |")
+
+    # Services catalog table (one service per row, with Studio/Platform brand icon)
+    category_rank = {cat: idx for idx, cat in enumerate(SERVICE_CATEGORY_ORDER)}
+    ordered_services = sorted(
+        (svc for svc in services if svc.get("category") in category_rank),
+        key=lambda svc: (
+            category_rank[svc["category"]],
+            clean_brand_name(svc.get("display_name", svc.get("alias", ""))).lower(),
+        ),
+    )
+
+    lines.extend(
+        [
+            "",
+            "## Services",
+            "",
+            "| Service | Category | Platform | API Docs |",
+            "| --- | --- | --- | --- |",
+        ]
+    )
+
+    seen_aliases: set[str] = set()
+    for svc in ordered_services:
+        alias = svc.get("alias", "")
+        if not alias or alias in seen_aliases:
+            continue
+        seen_aliases.add(alias)
+        brand = clean_brand_name(svc.get("display_name", alias))
+        cat_label = SERVICE_CATEGORY_LABELS.get(svc.get("category", ""), svc.get("category", ""))
+        icon_url = resolve_service_icon(alias, icons)
+        svc_url = f"https://platform.acedata.cloud/services/{alias}"
+        svc_cell = format_brand_cell(f"[{brand}]({svc_url})", icon_url)
+        api_match = api_by_alias.get(alias.lower())
+        api_cell = (
+            f"[{api_match['label']}]({api_match['url']})"
+            if api_match
+            else "[Full Documentation](https://docs.acedata.cloud)"
+        )
+        lines.append(
+            f"| {svc_cell} | {cat_label} | [platform.acedata.cloud/services/{alias}]({svc_url}) | {api_cell} |"
+        )
 
     lines.extend(
         [
@@ -1025,6 +1493,7 @@ def render_readme(
         ]
     )
 
+    # MCP Servers table (strictly online-connectable hosted MCP servers only)
     lines.extend(
         [
             "",
@@ -1042,15 +1511,52 @@ def render_readme(
         if not url:
             continue
         package_name = server["package_name"]
+        icon_url = resolve_service_icon(
+            server.get("alias") or server["dir_name"].removesuffix("MCP").lower(),
+            icons,
+        )
+        server_link = f"[{server['dir_name']}](https://github.com/AceDataCloud/{server['dir_name']})"
+        server_cell = format_brand_cell(server_link, icon_url)
         url_cell = f"[{url.removeprefix('https://')}]({url})"
         lines.append(
-            "| "
-            f"[{server['dir_name']}](https://github.com/AceDataCloud/{server['dir_name']}) | "
+            f"| {server_cell} | "
             f"[![PyPI](https://img.shields.io/pypi/v/{package_name}?style=flat-square)](https://pypi.org/project/{package_name}/) | "
             f"{url_cell} | "
             f"{server['description']} |"
         )
-    # CLI Tools section
+
+    # Agent Skills table
+    effective_skills = agent_skills or []
+    if effective_skills:
+        lines.extend(
+            [
+                "",
+                "## Agent Skills",
+                "",
+                "Reusable [Agent Skills](https://github.com/AceDataCloud/Skills) for Claude Code, OpenAI Codex, GitHub Copilot, Gemini CLI, Cursor, and 30+ `agentskills.io`-compatible coding agents.",
+                "",
+                "Install any skill via [`skills` CLI](https://github.com/AceDataCloud/Skills#quick-install): `npx skills add acedatacloud/skills --skill <skill-name> --yes` or via npm [`@acedatacloud/skills`](https://www.npmjs.com/package/@acedatacloud/skills).",
+                "",
+                "| Skill | Category | Description |",
+                "| --- | --- | --- |",
+            ]
+        )
+        for skill in effective_skills:
+            icon_url = resolve_service_icon(skill.get("alias") or skill["slug"], icons)
+            skill_link = f"[`{skill['slug']}`]({skill['url']})"
+            skill_cell = format_brand_cell(skill_link, icon_url)
+            lines.append(
+                f"| {skill_cell} | {skill['category']} | {skill['description']} |"
+            )
+        if extra_skills_count > 0:
+            lines.extend(
+                [
+                    "",
+                    f"**More skills →** Explore {extra_skills_count}+ additional third-party connector & publishing skills in [AceDataCloud/Skills](https://github.com/AceDataCloud/Skills#available-skills).",
+                ]
+            )
+
+    # CLI Tools table
     effective_cli_tools = cli_tools or []
     if effective_cli_tools:
         lines.extend(
@@ -1066,31 +1572,54 @@ def render_readme(
         )
         for tool in effective_cli_tools:
             package_name = tool["package_name"]
+            icon_url = resolve_service_icon(
+                tool.get("alias") or tool["dir_name"].removesuffix("Cli").lower(),
+                icons,
+            )
+            tool_link = f"[{tool['dir_name']}](https://github.com/AceDataCloud/{tool['dir_name']})"
+            tool_cell = format_brand_cell(tool_link, icon_url)
             lines.append(
-                "| "
-                f"[{tool['dir_name']}](https://github.com/AceDataCloud/{tool['dir_name']}) | "
+                f"| {tool_cell} | "
                 f"[![PyPI](https://img.shields.io/pypi/v/{package_name}?style=flat-square)](https://pypi.org/project/{package_name}/) | "
                 f"{tool['description']} |"
             )
 
+    # API Documentation table (one API repo per row with brand logo)
     lines.extend(
         [
             "",
             "## API Documentation",
             "",
+            "Explore detailed API references and runnable examples for each service, or browse [Full Documentation](https://docs.acedata.cloud).",
+            "",
+            "| API | Category | Repository |",
+            "| --- | --- | --- |",
         ]
     )
 
-    # Prefer monorepo-discovered API repos, fall back to GitHub API repos
-    effective_api_repos = api_repos or []
+    api_cat_rank = {cat: idx for idx, cat in enumerate(API_CATEGORY_ORDER)}
     if effective_api_repos:
-        doc_links = [f"[{r['label']}]({r['url']})" for r in effective_api_repos]
+        ordered_apis = sorted(
+            effective_api_repos,
+            key=lambda item: (
+                api_cat_rank.get(
+                    API_ALIAS_CATEGORY.get((item.get("alias") or "").lower(), "Verification & Utility"),
+                    99,
+                ),
+                item["label"].lower(),
+            ),
+        )
+        for api_repo in ordered_apis:
+            alias_key = (api_repo.get("alias") or "").lower()
+            cat_label = API_ALIAS_CATEGORY.get(alias_key, "Web & Data")
+            icon_url = resolve_service_icon(alias_key, icons)
+            api_title = format_brand_cell(api_repo["label"], icon_url)
+            repo_link = f"[AceDataCloud/{api_repo['dir_name']}]({api_repo['url']})"
+            lines.append(f"| {api_title} | {cat_label} | {repo_link} |")
     else:
-        doc_links = build_api_doc_links(repos)
-    doc_links.append("[Full Documentation](https://docs.acedata.cloud)")
-    lines.append("Explore detailed API references for our services:")
-    lines.append("")
-    lines.append(" · ".join(doc_links))
+        for link in build_api_doc_links(repos):
+            lines.append(f"| {link} | API Reference | {link} |")
+
     lines.extend(
         [
             "",
@@ -1145,7 +1674,6 @@ def render_readme(
 
     return "\n".join(lines) + "\n"
 
-
 SYSTEM_PROMPT = """\
 You are a designer generating a GitHub organization profile README for \
 Ace Data Cloud (AceDataCloud). Output ONLY raw Markdown — no ```markdown fences, \
@@ -1167,7 +1695,7 @@ STRUCTURE (keep this exact order):
 
 2. **## What We Do** — 2-3 sentences, confident and concise. Position Ace Data Cloud as \
     developer-first AI infrastructure. Mention leading AI APIs, MCP servers, and open workflows. \
-    Then add `## Why Developers Use Ace Data Cloud` with exactly 5-6 bullet points covering:
+    Then add `## Why Developers Use Ace Data Cloud` as a 2-column Markdown table (`Advantage | Details`) with 6 rows covering:
     - one API key for multiple AI providers
     - OpenAI-compatible API gateway
     - production-ready APIs for chat, image, video, music, search, automation
@@ -1218,7 +1746,7 @@ STRUCTURE (keep this exact order):
     - Description: from the data as-is
     - Do NOT add install command blocks.
 
-5. **## API Documentation** — One intro sentence, then inline dot-separated links. \
+5. **## API Documentation** — One intro sentence, then a 3-column Markdown table (`API | Category | Repository`) with one row per API repo. \
    Include ONLY GitHub repos whose name ends with "API" \
    (e.g. FluxAPI, SunoAPI). Display: split CamelCase → "Flux API". \
    Also link to [Full Documentation](https://docs.acedata.cloud) at the end.
@@ -1344,11 +1872,22 @@ def main() -> None:
             file=sys.stderr,
         )
 
-    print("\n[5/5] Discovering API doc repos...", file=sys.stderr)
+    print("\n[5/7] Discovering API doc repos...", file=sys.stderr)
     api_repos = discover_api_repos(workspace_root)
     print(f"  Found {len(api_repos)} API doc repos", file=sys.stderr)
     for r in api_repos:
         print(f"    - {r['dir_name']}: {r['label']}", file=sys.stderr)
+
+    print("\n[6/7] Discovering Agent Skills...", file=sys.stderr)
+    agent_skills, extra_skills_count = discover_agent_skills(workspace_root)
+    print(
+        f"  Found {len(agent_skills)} core service skills (+{extra_skills_count} connector/publishing skills)",
+        file=sys.stderr,
+    )
+
+    print("\n[7/7] Loading service brand icons...", file=sys.stderr)
+    service_icons = load_service_icons(workspace_root)
+    print(f"  Loaded {len(service_icons)} verified brand icons", file=sys.stderr)
 
     # Drop entries whose target GitHub repo / PyPI package does not exist so we
     # never link to 404s on the public org profile page.
@@ -1430,7 +1969,16 @@ def main() -> None:
             readme += "\n"
     else:
         print("Rendering README with deterministic template...", file=sys.stderr)
-        readme = render_readme(repos, services, mcp_servers, cli_tools, api_repos)
+        readme = render_readme(
+            repos,
+            services,
+            mcp_servers,
+            cli_tools,
+            api_repos,
+            agent_skills=agent_skills,
+            extra_skills_count=extra_skills_count,
+            service_icons=service_icons,
+        )
 
     # Write output
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
