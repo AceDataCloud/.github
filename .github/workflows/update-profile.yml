@@ -28,9 +28,9 @@ jobs:
             "https://x-access-token:${BOT_GITHUB_TOKEN}@github.com/AceDataCloud/Index.git" /tmp/index
           cd /tmp/index
           git sparse-checkout init --cone
-          git sparse-checkout set PlatformBackend MCPs Clis APIs
+          git sparse-checkout set PlatformBackend MCPs Clis APIs Skills Nexior
           git checkout
-          git submodule update --init --depth 1 --remote PlatformBackend MCPs Clis APIs
+          git submodule update --init --depth 1 --remote PlatformBackend MCPs Clis APIs Skills Nexior
 
       - uses: actions/setup-python@v5
         with:
