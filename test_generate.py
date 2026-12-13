@@ -291,9 +291,9 @@ class DiscoveryAndRenderingTest(unittest.TestCase):
                 d.mkdir(parents=True)
                 (d / "SKILL.md").write_text(body)
 
-            (skills / "gpt-image-2-5").mkdir(parents=True)
-            (skills / "gpt-image-2-5" / "SKILL.md").write_text(
-                "---\nname: gpt-image-2-5\n"
+            (skills / "gpt-image").mkdir(parents=True)
+            (skills / "gpt-image" / "SKILL.md").write_text(
+                "---\nname: gpt-image\n"
                 "description: Generate images using Flare or Sunburst including reverse variants.\n---\n"
             )
             (skills / "fish-audio").mkdir(parents=True)
@@ -311,15 +311,15 @@ class DiscoveryAndRenderingTest(unittest.TestCase):
             by_slug = {item["slug"]: item["description"] for item in discovered}
             self.assertEqual(
                 set(by_slug.keys()),
-                {"gpt-image-2-5", "flux-image", "fish-audio", "suno-music"},
+                {"gpt-image", "flux-image", "fish-audio", "suno-music"},
             )
             self.assertEqual(
-                by_slug["gpt-image-2-5"],
+                by_slug["gpt-image"],
                 "Generate and edit images with GPT Image 2.5 and 2.6.",
             )
-            self.assertNotIn("Flare", by_slug["gpt-image-2-5"])
-            self.assertNotIn("Sunburst", by_slug["gpt-image-2-5"])
-            self.assertNotIn("reverse", by_slug["gpt-image-2-5"].lower())
+            self.assertNotIn("Flare", by_slug["gpt-image"])
+            self.assertNotIn("Sunburst", by_slug["gpt-image"])
+            self.assertNotIn("reverse", by_slug["gpt-image"].lower())
             self.assertNotIn("...", by_slug["fish-audio"])
             self.assertNotIn("...", by_slug["suno-music"])
             # Fallback truncation for long descriptions must never split a word
@@ -476,6 +476,7 @@ class DiscoveryAndRenderingTest(unittest.TestCase):
             "WebExtratorAPI",
             "sora-video",
             "midjourney-image",
+            "gpt-image-2-5",
             "face-transform",
             "dreamina-video",
             "hailuo-video",
