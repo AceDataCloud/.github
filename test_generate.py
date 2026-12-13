@@ -538,7 +538,7 @@ class DiscoveryAndRenderingTest(unittest.TestCase):
         self.assertIn("Synthesize speech, browse saved voices, and clone authorized reference audio.", skills_block)
         self.assertIn("Generate songs and lyrics, extend tracks, create covers, and separate vocal stems.", skills_block)
 
-        self.assertIn('"model": "gpt-6-sol"', profile)
+        self.assertIn('"model": "gpt-6.2-sol"', profile)
         for forbidden_prompt in ("hub.acedata.cloud", "dify.acedata.cloud", "discord.gg/aedatacloud", "DALL·E / Sora", "gpt-4o"):
             self.assertNotIn(forbidden_prompt, generate.SYSTEM_PROMPT)
 
