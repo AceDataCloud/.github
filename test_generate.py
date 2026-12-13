@@ -474,12 +474,6 @@ class DiscoveryAndRenderingTest(unittest.TestCase):
             "MaestroAPI",
             "ShortURLAPI",
             "WebExtratorAPI",
-            "HCaptchaAPI",
-            "IdentityAPI",
-            "Image2TextAPI",
-            "LocalizationAPI",
-            "ReCaptchaAPI",
-            "TurnstileAPI",
             "sora-video",
             "midjourney-image",
             "face-transform",
@@ -527,7 +521,7 @@ class DiscoveryAndRenderingTest(unittest.TestCase):
         for row in mcp_rows:
             self.assertIn(".acedata.cloud/mcp)", row)
         self.assertEqual(len(section_rows("Agent Skills", "API Documentation")), 21)
-        self.assertEqual(len(section_rows("API Documentation", "Live Services")), 25)
+        self.assertEqual(len(section_rows("API Documentation", "Live Services")), 31)
 
         # Distinguish API, MCP clients, and hosted MCPs clearly
         self.assertIn("[Claude](https://platform.acedata.cloud/services/claude?utm_source=github)", profile)

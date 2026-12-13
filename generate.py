@@ -101,17 +101,12 @@ SKIP_ALIASES = {
     "dreamina",
     "hailuo",
     "maestro",
-    "hcaptcha",
-    "recaptcha",
-    "turnstile",
-    "image2text",
-    "identity",
 }
 SKIP_CATEGORIES = {"CAPTCHA", "Proxy", "Identity"}
 SKIP_TYPES = {"Dataset", "Deployment", "Proxy", "Introduction", "Agent"}
 SKIP_TAGS = {"captcha", "proxy", "identity"}
 
-# Aliases excluded from the public org profile (retired, withdrawn, or not featured).
+# Aliases excluded from the public org profile (retired, withdrawn, or explicitly excluded).
 # Filtered in all discover_* helpers so scheduled refreshes never re-add them.
 EXCLUDE_ALIASES = {
     "midjourney",
@@ -125,12 +120,6 @@ EXCLUDE_ALIASES = {
     "hailuo",
     "maestro",
     "shorturl",
-    "localization",
-    "hcaptcha",
-    "recaptcha",
-    "turnstile",
-    "image2text",
-    "identity",
 }
 
 # Map tag values to canonical category names

@@ -147,7 +147,13 @@ Explore detailed API references and runnable examples for each service, or brows
 | <img src="https://cdn.acedata.cloud/id0mz5.jpg" width="18" height="18" align="absmiddle" alt="" /> Producer API | Music & Audio | [AceDataCloud/ProducerAPI](https://github.com/AceDataCloud/ProducerAPI) |
 | <img src="https://cdn.acedata.cloud/l3ffw7.jpg" width="18" height="18" align="absmiddle" alt="" /> Suno API | Music & Audio | [AceDataCloud/SunoAPI](https://github.com/AceDataCloud/SunoAPI) |
 | <img src="https://cdn.acedata2.cloud/tripo/catalog/tripo-icon-a80c573eb58a.png" width="18" height="18" align="absmiddle" alt="" /> Tripo API | 3D Generation | [AceDataCloud/TripoAPI](https://github.com/AceDataCloud/TripoAPI) |
+| <img src="https://cdn.acedata.cloud/ce61d3228b.svg" width="18" height="18" align="absmiddle" alt="" /> Localization API | Web & Data | [AceDataCloud/LocalizationAPI](https://github.com/AceDataCloud/LocalizationAPI) |
 | <img src="https://cdn.acedata.cloud/27e11e555d.png" width="18" height="18" align="absmiddle" alt="" /> Serp API | Web & Data | [AceDataCloud/SerpAPI](https://github.com/AceDataCloud/SerpAPI) |
+| <img src="https://cdn.acedata.cloud/53f2f5a568.png" width="18" height="18" align="absmiddle" alt="" /> hCaptcha API | Verification & Utility | [AceDataCloud/HCaptchaAPI](https://github.com/AceDataCloud/HCaptchaAPI) |
+| <img src="https://cdn.acedata.cloud/99c35a09e1.svg" width="18" height="18" align="absmiddle" alt="" /> Identity API | Verification & Utility | [AceDataCloud/IdentityAPI](https://github.com/AceDataCloud/IdentityAPI) |
+| <img src="https://cdn.acedata.cloud/uploads/plugin-image-to-text-d1f3dde54cfb4ef90caa.png" width="18" height="18" align="absmiddle" alt="" /> Image2Text API | Verification & Utility | [AceDataCloud/Image2TextAPI](https://github.com/AceDataCloud/Image2TextAPI) |
+| <img src="https://cdn.acedata.cloud/7hxu2l.png" width="18" height="18" align="absmiddle" alt="" /> reCAPTCHA API | Verification & Utility | [AceDataCloud/ReCaptchaAPI](https://github.com/AceDataCloud/ReCaptchaAPI) |
+| <img src="https://cdn.acedata.cloud/uploads/dc28743e-cf54-4d60-8e02-8be019b0a235" width="18" height="18" align="absmiddle" alt="" /> Turnstile API | Verification & Utility | [AceDataCloud/TurnstileAPI](https://github.com/AceDataCloud/TurnstileAPI) |
 
 ## Live Services
 
