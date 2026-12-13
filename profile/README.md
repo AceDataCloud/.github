@@ -148,7 +148,7 @@ curl https://api.acedata.cloud/v1/chat/completions \
   -H 'Authorization: Bearer YOUR_API_KEY' \
   -H 'Content-Type: application/json' \
   -d '{
-    "model": "gpt-4o",
+    "model": "gpt-6.2-sol",
     "messages": [{"role": "user", "content": "Hello from Ace Data Cloud"}]
   }'
 ```

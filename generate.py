@@ -1662,7 +1662,7 @@ def render_readme(
             "  -H 'Authorization: Bearer YOUR_API_KEY' \\",
             "  -H 'Content-Type: application/json' \\",
             "  -d '{",
-            '    "model": "gpt-4o",',
+            '    "model": "gpt-6.2-sol",',
             '    "messages": [{"role": "user", "content": "Hello from Ace Data Cloud"}]',
             "  }'",
             "```",
@@ -1777,7 +1777,7 @@ STRUCTURE (keep this exact order):
     - automation infrastructure for multi-platform technical content distribution
 
 8. **## Quick Start** — curl to `/v1/chat/completions`, Bearer YOUR_API_KEY, \
-   model gpt-4o. Then: \
+   model gpt-6.2-sol. Then: \
    "Get your API key at [platform.acedata.cloud](https://platform.acedata.cloud) — free tier available."
 
 9. **## $ACE Token** — 1-2 sentences with link: \
