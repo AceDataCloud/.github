@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 import re
+import socket
 import ssl
 import sys
 import urllib.error
@@ -86,21 +87,31 @@ def fetch_github_repos(token: str) -> list[dict]:
     return sorted(all_repos, key=lambda r: r["name"])
 
 
-SKIP_ALIASES = {"aichat", "shorturl", "localization", "midjourney"}
+SKIP_ALIASES = {
+    "aichat",
+    "shorturl",
+    "localization",
+    "midjourney",
+    "sora",
+    "deepseek",
+    "digitalhuman",
+}
 SKIP_CATEGORIES = {"CAPTCHA", "Proxy", "Identity"}
 SKIP_TYPES = {"Dataset", "Deployment", "Proxy", "Introduction", "Agent"}
 SKIP_TAGS = {"captcha", "proxy", "identity"}
 
-# Aliases that must never surface on the public org profile (e.g. retired or
-# hidden services whose repos are private). Filtered in the discover_* helpers.
-EXCLUDE_ALIASES = {"midjourney"}
+# Aliases that must never surface on the public org profile (retired, withdrawn,
+# or intentionally excluded services). Filtered in the discover_* helpers.
+EXCLUDE_ALIASES = {"midjourney", "sora", "deepseek", "digitalhuman"}
 
 # Map tag values to canonical category names
 TAG_TO_CATEGORY = {
     "aichat": "AI Chat",
     "aiimage": "AI Image",
     "aivideo": "AI Video",
+    "ai-video": "AI Video",
     "aiaudio": "AI Audio",
+    "ai3d": "AI 3D",
 }
 
 
@@ -247,8 +258,22 @@ def _read_hosted_url(mcp_dir: Path) -> str:
     return ""
 
 
+def _load_mcp_catalog(mcps_dir: Path) -> dict[str, dict]:
+    """Load MCPs/scripts/mcp_catalog.json service metadata when present."""
+    catalog_path = mcps_dir / "scripts" / "mcp_catalog.json"
+    if not catalog_path.exists():
+        return {}
+    try:
+        with open(catalog_path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    services = data.get("services")
+    return services if isinstance(services, dict) else {}
+
+
 def discover_mcp_servers(workspace_root: Path) -> list[dict]:
-    """Discover MCP servers from MCPs/*/pyproject.toml (monorepo) or MCP*/pyproject.toml (legacy)."""
+    """Discover hosted active MCP servers from MCPs/*/pyproject.toml or legacy MCP*/."""
     tomllib = _load_tomllib()
     if tomllib is None:
         print("Warning: tomllib/tomli not available", file=sys.stderr)
@@ -260,11 +285,20 @@ def discover_mcp_servers(workspace_root: Path) -> list[dict]:
     mcps_dir = workspace_root / "MCPs"
     if mcps_dir.is_dir():
         repo_names = _load_sync_yaml(mcps_dir)
+        catalog = _load_mcp_catalog(mcps_dir)
         for subdir in sorted(mcps_dir.iterdir()):
             pyproject = subdir / "pyproject.toml"
             if not subdir.is_dir() or not pyproject.exists():
                 continue
             if subdir.name in EXCLUDE_ALIASES:
+                continue
+            entry = catalog.get(subdir.name, {})
+            if entry.get("status") == "retired":
+                continue
+            if (entry.get("registry") or {}).get("local_only") is True:
+                continue
+            hosted_url = _read_hosted_url(subdir)
+            if not hosted_url:
                 continue
             with open(pyproject, "rb") as f:
                 data = tomllib.load(f)
@@ -288,7 +322,7 @@ def discover_mcp_servers(workspace_root: Path) -> list[dict]:
                     "dir_name": github_repo,
                     "package_name": pkg_name,
                     "description": desc,
-                    "url": _read_hosted_url(subdir),
+                    "url": hosted_url,
                 }
             )
         if servers:
@@ -298,6 +332,9 @@ def discover_mcp_servers(workspace_root: Path) -> list[dict]:
     for mcp_dir in sorted(workspace_root.glob("MCP*")):
         pyproject = mcp_dir / "pyproject.toml"
         if not pyproject.exists():
+            continue
+        hosted_url = _read_hosted_url(mcp_dir)
+        if not hosted_url:
             continue
         with open(pyproject, "rb") as f:
             data = tomllib.load(f)
@@ -319,7 +356,7 @@ def discover_mcp_servers(workspace_root: Path) -> list[dict]:
                 "dir_name": mcp_dir.name,
                 "package_name": pkg_name,
                 "description": desc,
-                "url": _read_hosted_url(mcp_dir),
+                "url": hosted_url,
             }
         )
     return servers
@@ -391,6 +428,228 @@ def pypi_package_exists(name: str, cache: dict[str, bool]) -> bool:
     return exists
 
 
+class TransientHostedMcpCheckError(RuntimeError):
+    """Raised when a hosted MCP probe fails with a transient 5xx or timeout."""
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse HTTP redirects so MCP probes never follow cross-origin redirects."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_MCP_INITIALIZE_PAYLOAD = json.dumps(
+    {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {},
+            "clientInfo": {
+                "name": "acedatacloud-profile-generator",
+                "version": "1.0",
+            },
+        },
+    }
+).encode("utf-8")
+
+
+def _origin_tuple(url: str) -> tuple[str, str, int]:
+    parts = urlsplit(url)
+    scheme = parts.scheme.lower()
+    host = (parts.hostname or "").lower()
+    port = parts.port or (443 if scheme == "https" else 80)
+    return (scheme, host, port)
+
+
+def _is_valid_mcp_initialize_response(content_type: str, body: bytes) -> bool:
+    """Verify a 200 OK body contains an actual MCP JSON-RPC initialize result."""
+    ctype = (content_type or "").split(";", 1)[0].strip().lower()
+    if ctype not in ("application/json", "text/event-stream"):
+        return False
+    text = body.decode("utf-8", errors="replace").strip()
+    if not text:
+        return False
+
+    candidates: list[str] = []
+    if ctype == "application/json":
+        candidates.append(text)
+    else:
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("data:"):
+                payload = stripped[5:].strip()
+                if payload:
+                    candidates.append(payload)
+
+    for candidate in candidates:
+        try:
+            data = json.loads(candidate)
+        except ValueError:
+            continue
+        if not isinstance(data, dict):
+            continue
+        if data.get("jsonrpc") != "2.0":
+            continue
+        result = data.get("result")
+        if isinstance(result, dict) and (
+            isinstance(result.get("protocolVersion"), str)
+            or isinstance(result.get("serverInfo"), dict)
+        ):
+            return True
+    return False
+
+
+def _verify_mcp_oauth_challenge(
+    endpoint_url: str,
+    www_authenticate: str,
+    opener: urllib.request.OpenerDirector,
+) -> bool:
+    """Verify a 401 challenge advertises same-origin MCP OAuth protected-resource metadata."""
+    if not www_authenticate or "bearer" not in www_authenticate.lower():
+        return False
+    match = re.search(r'resource_metadata="([^"]+)"', www_authenticate)
+    if not match:
+        return False
+    metadata_url = match.group(1).strip()
+    meta_parts = urlsplit(metadata_url)
+    if meta_parts.scheme.lower() != "https" or not meta_parts.hostname:
+        return False
+    endpoint_origin = _origin_tuple(endpoint_url)
+    if _origin_tuple(metadata_url) != endpoint_origin:
+        return False
+
+    meta_req = urllib.request.Request(
+        metadata_url,
+        headers={
+            "User-Agent": "AceDataCloud-Profile-Generator",
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+    try:
+        with opener.open(meta_req, timeout=15) as resp:
+            if resp.status != 200:
+                return False
+            data = json.loads(resp.read(65536).decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as e:
+        if 500 <= e.code < 600:
+            raise TransientHostedMcpCheckError(
+                f"Transient HTTP {e.code} fetching OAuth metadata {metadata_url}"
+            ) from e
+        return False
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, (ssl.SSLError, socket.gaierror)):
+            return False
+        raise TransientHostedMcpCheckError(
+            f"Transient network error fetching OAuth metadata {metadata_url}: {e}"
+        ) from e
+    except (TimeoutError, socket.timeout) as e:
+        raise TransientHostedMcpCheckError(
+            f"Timeout fetching OAuth metadata {metadata_url}: {e}"
+        ) from e
+    except (ValueError, OSError):
+        return False
+
+    if not isinstance(data, dict):
+        return False
+    resource = data.get("resource")
+    if not isinstance(resource, str) or not resource.startswith("https://"):
+        return False
+    if _origin_tuple(resource) != endpoint_origin:
+        return False
+    auth_servers = data.get("authorization_servers")
+    if not isinstance(auth_servers, list) or not any(
+        isinstance(server, str) and server.startswith("https://")
+        for server in auth_servers
+    ):
+        return False
+    return True
+
+
+def hosted_mcp_url_is_live(
+    url: str,
+    cache: dict[str, bool],
+    opener: urllib.request.OpenerDirector | None = None,
+) -> bool:
+    """Return True only when an HTTPS MCP endpoint provides MCP-specific live evidence.
+
+    Accepts:
+      - HTTP 200 with a valid JSON-RPC 2.0 MCP initialize result (JSON or SSE), OR
+      - HTTP 401 Bearer challenge whose same-origin OAuth protected-resource metadata
+        resolves over HTTPS with a matching resource and HTTPS authorization_servers.
+
+    Rejects plain HTML 200, generic 403/404/405/410, redirects, invalid TLS certs
+    (e.g. self-signed default ingress certs), and DNS NXDOMAIN.
+    Raises TransientHostedMcpCheckError on upstream 5xx or network timeouts so the
+    caller preserves the existing profile instead of certifying an unverified URL.
+    """
+    if not url or not url.startswith("https://"):
+        return False
+    parts = urlsplit(url)
+    if not parts.hostname:
+        return False
+    if url in cache:
+        return cache[url]
+
+    if opener is None:
+        opener = urllib.request.build_opener(
+            urllib.request.HTTPSHandler(context=SSL_CONTEXT),
+            _NoRedirectHandler(),
+        )
+
+    req = urllib.request.Request(
+        url,
+        data=_MCP_INITIALIZE_PAYLOAD,
+        headers={
+            "User-Agent": "AceDataCloud-Profile-Generator",
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+        },
+        method="POST",
+    )
+    try:
+        with opener.open(req, timeout=15) as resp:
+            if resp.status != 200:
+                live = False
+            else:
+                live = _is_valid_mcp_initialize_response(
+                    resp.headers.get("Content-Type", ""),
+                    resp.read(65536),
+                )
+    except urllib.error.HTTPError as e:
+        if e.code == 401:
+            live = _verify_mcp_oauth_challenge(
+                url,
+                e.headers.get("WWW-Authenticate", ""),
+                opener,
+            )
+        elif 500 <= e.code < 600:
+            raise TransientHostedMcpCheckError(
+                f"Transient HTTP {e.code} checking hosted MCP endpoint {url}"
+            ) from e
+        else:
+            live = False
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, (ssl.SSLError, socket.gaierror)):
+            live = False
+        else:
+            raise TransientHostedMcpCheckError(
+                f"Transient network error checking hosted MCP endpoint {url}: {e}"
+            ) from e
+    except ssl.SSLError:
+        live = False
+    except (TimeoutError, socket.timeout) as e:
+        raise TransientHostedMcpCheckError(
+            f"Timeout checking hosted MCP endpoint {url}: {e}"
+        ) from e
+
+    cache[url] = live
+    return live
+
+
 def filter_existing(
     items: list[dict],
     repo_names: set[str],
@@ -398,10 +657,14 @@ def filter_existing(
     pypi_key: str | None,
     label: str,
     pypi_cache: dict[str, bool],
+    url_key: str | None = None,
+    url_cache: dict[str, bool] | None = None,
 ) -> list[dict]:
-    """Drop items whose target GitHub repo (and optional PyPI package) does not exist.
+    """Drop items whose GitHub repo, PyPI package, or hosted URL is missing/unavailable.
     If repo_names is empty (no GitHub data fetched), no GitHub-side filtering happens."""
     kept: list[dict] = []
+    if url_cache is None:
+        url_cache = {}
     for item in items:
         name = item.get(repo_key, "")
         if repo_names and name not in repo_names:
@@ -415,6 +678,14 @@ def filter_existing(
             if pkg and not pypi_package_exists(pkg, pypi_cache):
                 print(
                     f"  Skipping {label}: PyPI package {pkg} not found",
+                    file=sys.stderr,
+                )
+                continue
+        if url_key:
+            hosted_url = item.get(url_key, "")
+            if not hosted_url or not hosted_mcp_url_is_live(hosted_url, url_cache):
+                print(
+                    f"  Skipping {label}: hosted MCP URL unavailable ({hosted_url or 'missing'})",
                     file=sys.stderr,
                 )
                 continue
@@ -518,6 +789,7 @@ SERVICE_CATEGORY_ORDER = [
     "AI Image",
     "AI Video",
     "AI Audio",
+    "AI 3D",
     "Web & Data",
 ]
 
@@ -526,6 +798,7 @@ SERVICE_CATEGORY_LABELS = {
     "AI Image": "Image Generation",
     "AI Video": "Video Generation",
     "AI Audio": "Music & Audio",
+    "AI 3D": "3D Generation",
     "Web & Data": "Web Search",
 }
 
@@ -560,7 +833,7 @@ LIVE_SERVICES = [
     ("API Gateway", "https://api.acedata.cloud", "OpenAI-compatible REST API endpoint"),
     (
         "Nexior",
-        "https://hub.acedata.cloud",
+        "https://studio.acedata.cloud",
         "Consumer app - chat, generate images, video, music",
     ),
     (
@@ -568,7 +841,6 @@ LIVE_SERVICES = [
         "https://docs.acedata.cloud",
         "Quickstart guides and API references",
     ),
-    ("Dify AI", "https://dify.acedata.cloud", "Visual AI workflow builder"),
     ("Status", "https://status.acedata.cloud", "Real-time service health monitoring"),
     ("Roadmap", "https://roadmap.acedata.cloud", "Public feature roadmap"),
 ]
@@ -590,27 +862,29 @@ AGENT_SURFACES = [
 def clean_brand_name(display_name: str) -> str:
     """Normalize service names for the public category table."""
     replacements = {
-        "OpenAI generation": "GPT / DALL·E / Sora",
+        "OpenAI generation": "GPT / GPT Image",
         "Gemini AI": "Gemini",
         "Claude AI": "Claude",
-        "DeepSeek AI": "DeepSeek",
         "ByteDance Seedream Image Generation": "Seedream",
         "ByteDance Seedance Video Generation": "Seedance",
         "Nano Banana Image Generation": "NanoBanana",
         "Flux Image Generation": "Flux",
         "Art QR Code Generation": "QR Art",
         "Face Transformation": "Face Transform",
-        "Sora Video Generation": "Sora",
         "Veo Video Generation": "Veo",
         "Kling video generation": "Kling",
         "Tongyi Wansiang Video Generation": "Wan (Alibaba)",
         "Luma Video Generation": "Luma",
         "Hailuo Video Generation": "Hailuo",
+        "HappyHorse Video": "HappyHorse",
+        "Minimax": "MiniMax",
         "Pixverse AI video generation": "Pixverse",
         "Suno Music Generation": "Suno",
+        "Fish voice generation": "Fish Audio",
         "Fish music generation": "Fish Audio",
         "Producer Music Generation": "Producer",
         "Search Engine": "Google SERP",
+        "WebExtrator Web Render & Extract": "WebExtrator",
     }
     if display_name in replacements:
         return replacements[display_name]
@@ -643,7 +917,17 @@ def build_service_rows(services: list[dict]) -> list[tuple[str, str]]:
 def split_camel_case(name: str) -> str:
     """Convert CamelCase repo names to spaced labels."""
     special_cases = {
+        "ACEMusicAPI": "ACE Music API",
+        "AiChatAPI": "AI Chat API",
+        "GlmAPI": "GLM API",
+        "HCaptchaAPI": "hCaptcha API",
+        "Image2TextAPI": "Image2Text API",
+        "MiMoAPI": "MiMo API",
+        "MiniMaxAPI": "MiniMax API",
         "OpenAIAPI": "OpenAI API",
+        "ReCaptchaAPI": "reCAPTCHA API",
+        "ShortURLAPI": "Short URL API",
+        "WebExtratorAPI": "WebExtrator API",
     }
     if name in special_cases:
         return special_cases[name]
@@ -676,8 +960,14 @@ def build_featured_repos(repos: list[dict]) -> list[dict]:
 
 def build_api_doc_links(repos: list[dict]) -> list[str]:
     """Build inline documentation links from public API repos."""
+    excluded_repos = {f"{alias}api" for alias in EXCLUDE_ALIASES}
     api_repos = sorted(
-        (repo for repo in repos if repo["name"].endswith("API")),
+        (
+            repo
+            for repo in repos
+            if repo["name"].endswith("API")
+            and repo["name"].lower() not in excluded_repos
+        ),
         key=lambda repo: repo["name"],
     )
     links = []
@@ -700,7 +990,7 @@ def render_readme(
         "",
         "![Ace Data Cloud](https://cdn.acedata.cloud/logo.png/thumb_450x_)",
         "",
-        "[![Platform](https://img.shields.io/badge/platform-blue?style=flat-square)](https://platform.acedata.cloud) [![API Docs](https://img.shields.io/badge/API%20Docs-green?style=flat-square)](https://docs.acedata.cloud) [![Nexior App](https://img.shields.io/badge/Nexior%20App-orange?style=flat-square)](https://hub.acedata.cloud) [![Status](https://img.shields.io/badge/Status-brightgreen?style=flat-square)](https://status.acedata.cloud)",
+        "[![Platform](https://img.shields.io/badge/platform-blue?style=flat-square)](https://platform.acedata.cloud) [![API Docs](https://img.shields.io/badge/API%20Docs-green?style=flat-square)](https://docs.acedata.cloud) [![Nexior App](https://img.shields.io/badge/Nexior%20App-orange?style=flat-square)](https://studio.acedata.cloud) [![Status](https://img.shields.io/badge/Status-brightgreen?style=flat-square)](https://status.acedata.cloud)",
         "",
         "**Unified AI API Platform for Developers, AI Agents, and MCP Tools.**",
         "",
@@ -717,7 +1007,7 @@ def render_readme(
         "- One API key for multiple AI providers and model families",
         "- OpenAI-compatible API gateway for fast integration",
         "- Production-ready APIs for image generation, video generation, music generation, chat, search, and automation",
-        "- 18-language documentation and global-ready developer onboarding",
+        "- Multilingual documentation and global-ready developer onboarding",
         "- MCP servers for Copilot, Claude, Cursor, VS Code, and other AI assistants",
         "- Billing, usage tracking, and developer tooling in one place",
         "",
@@ -740,7 +1030,7 @@ def render_readme(
             "",
             "## MCP Servers",
             "",
-            "Our MCP (Model Context Protocol) servers let AI assistants use these APIs as powerful tools.",
+            "Our hosted MCP (Model Context Protocol) servers let AI assistants connect directly over HTTPS and use these APIs as tools.",
             "",
             "| Server | PyPI | URL | Description |",
             "| --- | --- | --- | --- |",
@@ -748,9 +1038,11 @@ def render_readme(
     )
 
     for server in mcp_servers:
-        package_name = server["package_name"]
         url = server.get("url", "")
-        url_cell = f"[{url.removeprefix('https://')}]({url})" if url else "—"
+        if not url:
+            continue
+        package_name = server["package_name"]
+        url_cell = f"[{url.removeprefix('https://')}]({url})"
         lines.append(
             "| "
             f"[{server['dir_name']}](https://github.com/AceDataCloud/{server['dir_name']}) | "
@@ -847,7 +1139,7 @@ def render_readme(
             "- Website: [platform.acedata.cloud](https://platform.acedata.cloud)",
             "- Documentation: [docs.acedata.cloud](https://docs.acedata.cloud)",
             "- Twitter / X: [x.com/AceDataCloud](https://x.com/AceDataCloud)",
-            "- Discord: [discord.gg/aedatacloud](https://discord.gg/aedatacloud)",
+            "- Discord: [Join the Ace Data Cloud Discord](https://discord.gg/f9GRuKCmRc)",
         ]
     )
 
@@ -884,20 +1176,18 @@ STRUCTURE (keep this exact order):
     - billing / usage / developer tooling in one place
     After that, add a single Markdown TABLE with 2 columns: Category | Services. \
    Then a single Markdown TABLE with 2 columns: Category | Services. \
-   Rows: LLM Chat, Image Generation, Video Generation, Music & Audio, Web Search. \
+   Rows: LLM Chat, Image Generation, Video Generation, Music & Audio, 3D Generation, Web Search. \
    In the "Services" column, list CLEAN BRAND NAMES separated by commas. \
    MANDATORY brand name cleanup (apply these rules to display_name from data):
-   - "OpenAI generation" → "GPT / DALL·E / Sora"
+   - "OpenAI generation" → "GPT / GPT Image"
    - "Gemini AI" → "Gemini"
    - "Claude AI" → "Claude"
-   - "DeepSeek AI" → "DeepSeek"
    - "ByteDance Seedream Image Generation" → "Seedream"
    - "ByteDance Seedance Video Generation" → "Seedance"
    - "Nano Banana Image Generation" → "NanoBanana"
    - "Flux Image Generation" → "Flux"
    - "Art QR Code Generation" → "QR Art"
    - "Face Transformation" → "Face Transform"
-   - "Sora Video Generation" → "Sora"
    - "Veo Video Generation" → "Veo"
    - "Kling video generation" → "Kling"
    - "Tongyi Wansiang Video Generation" → "Wan (Alibaba)"
@@ -905,7 +1195,7 @@ STRUCTURE (keep this exact order):
    - "Hailuo Video Generation" → "Hailuo"
    - "Pixverse AI video generation" → "Pixverse"
    - "Suno Music Generation" → "Suno"
-   - "Fish music generation" → "Fish Audio"
+   - "Fish voice generation" → "Fish Audio"
    - "Producer Music Generation" → "Producer"
    - "Search Engine" → "Google SERP"
    - For anything else, strip "Generation", "AI", trailing noise — keep just the brand.
@@ -917,7 +1207,7 @@ STRUCTURE (keep this exact order):
    | Server | PyPI | URL | Description |
    - Server: link to `github.com/AceDataCloud/{dir_name}`
    - PyPI: badge [![PyPI](https://img.shields.io/pypi/v/{package_name}?style=flat-square)](https://pypi.org/project/{package_name}/)
-   - URL: hosted endpoint from the data `url` field, rendered as a link (strip `https://` for the label); use `—` if empty
+   - URL: hosted HTTPS endpoint from the data `url` field, rendered as a link (strip `https://` for the label); omit any server without a live hosted URL
    - Description: from the data as-is
     Then one short sentence: use these MCP servers with GitHub Copilot, Claude Desktop, Cursor, Windsurf, and other MCP-compatible clients.
 
@@ -937,9 +1227,8 @@ STRUCTURE (keep this exact order):
     Service column is plain text name; Link column contains markdown links. Rows:
     - Developer Platform | API keys, docs, billing, analytics | [platform.acedata.cloud](https://platform.acedata.cloud)
     - API Gateway | OpenAI-compatible REST API endpoint | [api.acedata.cloud](https://api.acedata.cloud)
-    - Nexior | Consumer app — chat, generate images, video, music | [hub.acedata.cloud](https://hub.acedata.cloud)
+    - Nexior | Consumer app — chat, generate images, video, music | [studio.acedata.cloud](https://studio.acedata.cloud)
     - Documentation | Quickstart guides and API references | [docs.acedata.cloud](https://docs.acedata.cloud)
-    - Dify AI | Visual AI workflow builder | [dify.acedata.cloud](https://dify.acedata.cloud)
     - Status | Real-time service health monitoring | [status.acedata.cloud](https://status.acedata.cloud)
     - Roadmap | Public feature roadmap | [roadmap.acedata.cloud](https://roadmap.acedata.cloud)
 
@@ -960,7 +1249,7 @@ STRUCTURE (keep this exact order):
    - Website: [platform.acedata.cloud](https://platform.acedata.cloud)
    - Documentation: [docs.acedata.cloud](https://docs.acedata.cloud)
    - Twitter / X: [x.com/AceDataCloud](https://x.com/AceDataCloud)
-   - Discord: [discord.gg/aedatacloud](https://discord.gg/aedatacloud)
+   - Discord: [Join the Ace Data Cloud Discord](https://discord.gg/f9GRuKCmRc)
 
 STYLE RULES:
 - Section headers: ## only, NO emojis in headers. Clean and professional.
@@ -1065,13 +1354,28 @@ def main() -> None:
     # never link to 404s on the public org profile page.
     repo_names = {r["name"] for r in repos}
     pypi_cache: dict[str, bool] = {}
+    url_cache: dict[str, bool] = {}
     if repo_names or repos == []:
         before_mcp = len(mcp_servers)
         before_cli = len(cli_tools)
         before_api = len(api_repos)
-        mcp_servers = filter_existing(
-            mcp_servers, repo_names, "dir_name", "package_name", "MCP", pypi_cache
-        )
+        try:
+            mcp_servers = filter_existing(
+                mcp_servers,
+                repo_names,
+                "dir_name",
+                "package_name",
+                "MCP",
+                pypi_cache,
+                url_key="url",
+                url_cache=url_cache,
+            )
+        except TransientHostedMcpCheckError as exc:
+            print(
+                f"Error: aborting profile refresh to preserve existing README: {exc}",
+                file=sys.stderr,
+            )
+            sys.exit(1)
         cli_tools = filter_existing(
             cli_tools, repo_names, "dir_name", "package_name", "CLI", pypi_cache
         )
